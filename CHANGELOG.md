@@ -11,3 +11,4 @@
 - `status.cmd`：只查状态，不领取
 - `-NoPause` / `-StatusOnly` / `-Help` 参数，便于挂计划任务
 - `docs/HOW-IT-WORKS.md`：记录官方子命令、返回文案、npm 双垫片的坑
+- `README.en.md`：英文说明，方便非中文用户
