@@ -1,0 +1,12 @@
+# 运行产物
+logs/
+*.log
+
+# 快捷方式
+*.lnk
+
+# 编辑器
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
