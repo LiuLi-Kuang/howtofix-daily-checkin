@@ -56,15 +56,63 @@ howtocode.ps1    (PowerShell 垫片)
 
 | 路径 | 内容 |
 | --- | --- |
-| `~/.howtocode/agent/auth.json` | `{"howtocode": {...}}`，含 `accessToken` |
+| `~/.howtocode/agent/auth.json` | `{"howtocode":{"type":"api_key","key":"sk-..."}}`（OAuth 或 `/connect` 后写入） |
 | `~/.howtocode/agent/models.json` | 账号可用的模型目录（`/connect` 后写入） |
 | `~/.howtocode/agent/settings.json` | 空闲超时、欢迎页是否看过等 |
 | `~/.howtocode/agent/sessions/` | 会话 JSONL |
 | `~/.howtocode/agent/connect-url.txt` | 上一次 OAuth 授权链接 |
 
-脚本**只读 CLI 的 stdout/stderr，不解析 auth.json、不打印 token**。所以换 token、换账号都不需要改脚本。
+脚本只在 v1.1.0 起的账号目录里写 `accounts\<名字>\auth.json`（保存你粘贴的 token，不打印、不外传），
+其余状态一律只读 CLI 的 stdout/stderr，不解析远端响应。
 
-## 5. 为什么不用 GUI 自动化
+## 5. 多账号：靠一个环境变量隔离
+
+CLI 里决定"从哪读登录态"的是这段（`dist` 中压缩后）：
+
+```js
+g = process.env.HOWTOCODE_CODING_AGENT_DIR?.trim()
+    || process.env.HOWTOFIX_CODING_AGENT_DIR?.trim()
+    || <HOME>/.howtocode/agent
+```
+
+`auth.json`、`sessions/`、`models.json`、`usage-cache.json` 全部相对这个目录（`g`）。
+所以 **给每个账号一个目录 + 设置这个环境变量 = 每个账号有独立的登录态与会话**，不需要改 CLI 本身。
+
+实测三组对照：
+
+| 操作 | 结果 |
+| --- | --- |
+| 默认目录跑 `checkin --status` | `not claimed yet today` |
+| 把 auth.json 复制到临时目录，环境变量指向它 | `not claimed yet today`（读到同一账号） |
+| 同一个临时目录里换成假 token | `check-in unavailable: the gateway rejected that token`（证明读的是该目录） |
+
+脚本对每个账号目录设一次变量、跑一次 `checkin`，跑完恢复原值。
+
+## 6. 踩过的坑：PowerShell 会把 stderr 折行
+
+用 `& howtocode.cmd checkin --status 2>&1 | Out-String` 时，PowerShell 会把 stderr 当成
+ErrorRecord 渲染，按控制台宽度折行并追加 `所在位置 / CategoryInfo / FullyQualifiedErrorId`：
+
+```
+howtocode.cmd : HowToCode: check-in unavailable: the gateway rejected that toke
+n for the check-in status 所在位置 I:\一键签到\checkin.ps1:267 字符: 18
+```
+
+`toke` + 换行 + `n` 会让 `rejected that token` 这条正则失配，于是坏 token 被误判成
+"状态无法识别"。用 `-replace '\s+',' '` 也救不回来（换行变成了空格，词还是断的）。
+
+解决办法：**不用管道捕获**，改用 `System.Diagnostics.ProcessStartInfo` 重定向
+stdout/stderr 读原始文本，再 `WaitForExit()` 取 `ExitCode`。这样拿到的是干净的一行：
+
+```
+HowToCode: check-in unavailable: the gateway rejected that token for the check-in status
+```
+
+顺带一个坑：`$psi.EnvironmentVariables['X'] = 'y'` 在 Windows PowerShell 5.1 上会报
+"无法对 Null 数组进行索引"。改成在父进程临时设置 `$env:...`（子进程启动时继承），
+`finally` 再恢复，稳定可用。
+
+## 7. 为什么不用 GUI 自动化
 
 可行但更差：
 
@@ -72,7 +120,7 @@ howtocode.ps1    (PowerShell 垫片)
 - 模拟终端按键要处理 TUI 重绘、窗口焦点、DPI 缩放，脆弱且容易误触
 - 调官方子命令是**有文档语义的接口**，上游改版时最多改一行正则
 
-## 6. 上游改版怎么办
+## 8. 上游改版怎么办
 
 1. `howtocode --version` 看版本
 2. `howtocode checkin --status` 手跑一次，看输出是否还匹配

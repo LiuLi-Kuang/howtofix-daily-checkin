@@ -1,9 +1,9 @@
 # howtofix-daily-checkin
 
-> One double-click on Windows to claim the daily **$5** credit of your HowToFix (howtofix.id) account.
-> **Unofficial tool**: it only calls the official CLI `howtocode` and its `checkin` subcommand — no web clicking, no API scraping, no token storage.
+> One double-click on Windows to claim the daily **$5** credit of your HowToFix (howtofix.id) account — **multiple accounts in one run**.
+> **Unofficial tool**: it only calls the official CLI `howtocode` and its `checkin` subcommand — no web clicking, no API scraping, no token sent anywhere else.
 
-Double-click the desktop icon once a day and wait for `签到成功！今日额度 +$5.00 已到账` (daily credit claimed).
+Double-click the desktop icon once a day and check the summary table: every account should read "claimed".
 
 [中文说明](README.md)
 
@@ -17,26 +17,41 @@ HowToFix's daily credit can **only be claimed through the CLI**. The official RE
 
 In other words, there is no claim button on the web dashboard: you are expected to launch the `howtocode` terminal agent and let it claim on startup. That is awkward if all you want is the credit without opening a terminal every day.
 
-This project wires the official command-line entry point into a single double-click: check environment → install dependency → check status → claim → print result.
+This project wires the official command-line entry point into a single double-click: check environment → install dependency → check status → claim → summarize. Multiple accounts are supported.
 
 ## How it works
 
 ```
 Double-click the shortcut
    └─ checkin.ps1
-        ├─ 1. Verify Node.js >= 22.19
-        ├─ 2. Verify howtocode, otherwise npm install -g (falls back to a China mirror)
-        ├─ 3. howtocode checkin --status   → was today claimed?
-        └─ 4. howtocode checkin            → claim it, parse "+$5.00"
+        ├─ 1. Verify Node.js >= 22.19 and howtocode (npm install -g if missing)
+        ├─ 2. For each account under accounts\
+        │      ├─ HOWTOCODE_CODING_AGENT_DIR = accounts\<name>
+        │      ├─ howtocode checkin --status   → claimed today?
+        │      └─ howtocode checkin            → claim it, parse "+$5.00"
+        └─ 3. Print a summary table (one row per account + total)
 ```
 
 - The claim itself is performed by the **official CLI**; the script only invokes it and interprets the output
-- It never touches your login state: the token lives in `~/.howtocode/agent/auth.json`, is managed by the CLI, and the script only reads CLI output
+- It never touches your login state: each account's token lives in `accounts\<name>\auth.json`, is used by the CLI, and the script only reads CLI output
 - No simulated clicks, no forged requests, no attempts to bypass anti-abuse rules
+
+### How accounts are isolated
+
+`howtocode` normally keeps a single login (`~/.howtocode/agent/auth.json`), but it honours the `HOWTOCODE_CODING_AGENT_DIR` environment variable to choose which directory to read the login from. Therefore:
+
+```
+accounts\
+├─ me\auth.json       {"howtocode":{"type":"api_key","key":"sk-..."}}
+├─ dad\auth.json      {"howtocode":{"type":"api_key","key":"sk-..."}}
+└─ mom\auth.json      {"howtocode":{"type":"api_key","key":"sk-..."}}
+```
+
+For every directory the script sets that variable once and runs `checkin` once. Accounts never interfere with each other (sessions and model caches are stored separately too).
 
 ## Quick start
 
-**Requirements**: Windows 10/11, Node.js >= 22.19, a howtofix.id account
+**Requirements**: Windows 10/11, Node.js >= 22.19, one howtofix.id account per person
 
 ```powershell
 git clone https://github.com/LiuLi-Kuang/howtofix-daily-checkin.git
@@ -44,7 +59,7 @@ cd howtofix-daily-checkin
 .\install.cmd
 ```
 
-`install.cmd` installs the scripts to `%USERPROFILE%\howtofix-checkin` and creates a desktop shortcut.
+`install.cmd` installs the scripts to `%USERPROFILE%\howtofix-checkin` and creates the desktop shortcut plus an `accounts\` directory.
 
 Install somewhere else (for example `I:\一键签到`):
 
@@ -54,48 +69,67 @@ powershell -ExecutionPolicy Bypass -File install.ps1 -Target "I:\一键签到"
 
 Add `-NoShortcut` to skip creating the shortcut.
 
-### First run (once only)
+### Add an account (once per account)
 
-1. Open <https://howtofix.id> and sign up / sign in (Google accounts are supported)
-2. Open <https://howtofix.id/keys> and create a token (starts with `sk-`)
-3. Double-click the shortcut; when it reports that no account is connected, press **Y**
-4. The browser opens the authorization page — click **Approve**; meanwhile, in the `howtocode` window that pops up, enter
-   ```
-   /connect sk-your-token
-   ```
-5. Once you see `connected ... — N models available`, you are done — close the window
+Double-click **`add-account.cmd`** and follow the prompts:
 
-After that, one double-click per day is enough. **Note: a new account must be at least 1 hour old before the first claim** — that is a server-side rule, not a bug in this script.
+1. Give it a name (`me`, `dad`, `mom`, ...)
+2. **Sign in as that account** at <https://howtofix.id>, then open <https://howtofix.id/keys> and create a token (starts with `sk-`)
+3. Paste the token (input is hidden); the script validates it immediately and reports whether that account has already claimed today
+
+Repeat for each account, then double-click the main shortcut to claim them all at once.
+
+> Tokens are **per account**. If you paste another account's token, the reported status will not match your expectation — remove it with `-Remove` and add it again.
+
+### Already used `/connect` inside `howtocode`?
+
+Just double-click the shortcut: the script migrates the login in `~\.howtocode\agent` into an account named `主账号` (main account), and multi-account mode keeps working.
+
+A new account must be at least 1 hour old before its first claim — that is a server-side rule, not a bug in this script.
+
+## Multi-account commands
+
+```powershell
+# Add or update an account (omit the name to be prompted)
+powershell -ExecutionPolicy Bypass -File checkin.ps1 -Add "dad"
+
+# Remove an account (local directory only; the account itself is untouched)
+powershell -ExecutionPolicy Bypass -File checkin.ps1 -Remove "dad"
+
+# List configured accounts (offline, no network)
+powershell -ExecutionPolicy Bypass -File checkin.ps1 -List
+```
 
 ## Credit rules (observed)
 
 | Item | Value |
 | --- | --- |
-| Sign-up grant | $50 |
-| Daily check-in | +$5 (once per day, server-side date) |
-| Total on day one | $55 |
+| Sign-up grant | $50 per account |
+| Daily check-in | +$5 (once per account per day, server-side date) |
+| Total on day one | $55 per account |
 | Claim entry point | CLI only (removed from the web dashboard) |
 | Cooldown | account must be at least 1 hour old |
 
-Check your balance and today's usage with `/usage` inside `howtocode`.
+Check the balance and today's usage with `/usage` inside `howtocode` (whichever account's token you loaded, that is the account shown).
 
 ## Layout
 
 ```
 checkin.ps1          main logic (UTF-8 BOM, PowerShell 5.1 compatible)
-checkin.cmd          double-click entry · claim
+checkin.cmd          double-click entry · claim all accounts
 status.cmd           double-click entry · status only
+add-account.cmd      double-click entry · add an account
 make-shortcut.ps1    rebuild the desktop shortcut
-install.ps1/.cmd     one-step install (copy + shortcut)
+install.ps1/.cmd     one-step install (copy + shortcut + accounts dir)
 docs/HOW-IT-WORKS.md technical notes: why the CLI, pitfalls found along the way
+accounts\<name>\     one directory per account (holds auth.json; gitignored)
+logs\YYYY-MM.log     run log, one file per month
 ```
-
-Each run appends to `logs\YYYY-MM.log` next to the script, one file per month.
 
 ## Parameters and exit codes
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File checkin.ps1 [-StatusOnly] [-NoPause] [-Help]
+powershell -ExecutionPolicy Bypass -File checkin.ps1 [-StatusOnly] [-NoPause] [-Help] [-Add name] [-Remove name] [-List]
 ```
 
 | Exit code | Meaning |
@@ -103,12 +137,18 @@ powershell -ExecutionPolicy Bypass -File checkin.ps1 [-StatusOnly] [-NoPause] [-
 | 0 | OK (includes "already claimed today" and "account younger than 1 hour") |
 | 2 | Node.js missing or older than 22.19 |
 | 3 | howtocode installation failed |
-| 4 | Unrecognized status output |
-| 5 | Claim failed |
+| 4 | Some account's status could not be recognized |
+| 5 | At least one account failed to claim (rejected token counts) |
 
 When calling it from a scheduled task, add `-NoPause` so it does not wait for a keypress.
 
 ## FAQ
+
+**Will multiple accounts look suspicious to the platform?**
+Multiple accounts claiming from the same egress IP at the same moment is exactly what anti-abuse rules look for. This project only claims "each account with its own token" — it does not register accounts for you and does not bypass any verification. Use it only for your own or your family's real accounts, not for farming credits at scale.
+
+**Where do tokens come from?**
+Create one per account at <https://howtofix.id/keys> after signing in. It is a long `sk-` string equivalent to a password — never share it, never commit it (`accounts/` is gitignored).
 
 **"Node.js not found" / version too old**
 Install Node.js 22.19+; the script opens the download page for you. Reopen the window and try again.
@@ -119,14 +159,14 @@ Usually a network issue. The script retries once against `registry.npmmirror.com
 npm install -g howtocode --registry=https://registry.npmmirror.com
 ```
 
+**An account shows "token rejected"**
+That token is invalid or was copied incompletely. Copy it again from that account's `/keys` and run `add-account.cmd` with the same name to overwrite.
+
 **"Account is younger than 1 hour"**
 Server-side rule. Wait an hour; the credit is not lost.
 
 **"Already claimed today"**
 Expected. One claim per account per day, based on the server's date.
-
-**Claim failed / invalid token**
-Run `/connect sk-your-token` inside `howtocode` again, then double-click.
 
 **The window flashes and closes**
 Run `checkin.cmd` from the same folder instead — you will see the full error.
@@ -136,7 +176,7 @@ On some machines the execution policy blocks the `.cmd → powershell` chain; ca
 
 ## Security and disclaimer
 
-- This project **does not store** your token, does not modify system settings, and does not register itself at startup
+- This project **never sends** your token anywhere else, does not modify system settings, and does not register itself at startup; tokens stay in the local `accounts\` directory
 - Credits and accounts belong to the third-party service howtofix.id; promotions and available models can change at any time — **this is not a stable entitlement of an official API** and is not intended for production use
 - All your requests go through howtofix.id's servers; treat the token like a password and never share it
 - This project is not affiliated with HowToFix / HowToCode; it is a community wrapper, and it may break if upstream changes its CLI

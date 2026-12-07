@@ -2,6 +2,10 @@
 logs/
 *.log
 
+# 账号 token（绝对不能提交）
+accounts/
+*.lnk.tmp
+
 # 快捷方式
 *.lnk
 

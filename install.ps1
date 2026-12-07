@@ -48,7 +48,7 @@ try {
 }
 
 # 2. 复制文件
-$files = @('checkin.ps1', 'checkin.cmd', 'status.cmd', 'make-shortcut.ps1', 'make-shortcut.cmd')
+$files = @('checkin.ps1', 'checkin.cmd', 'status.cmd', 'add-account.cmd', 'make-shortcut.ps1', 'make-shortcut.cmd')
 $sameDir = ($Source.TrimEnd('\') -ieq $Target.TrimEnd('\'))
 $copied = 0
 foreach ($f in $files) {
@@ -66,6 +66,15 @@ foreach ($f in $files) {
     }
 }
 Say ('   √ 已就位 ' + $copied + ' 个脚本文件') 'Green'
+
+# 2.5 账号目录（每个账号一个子目录，存各自的 token）
+$accDir = Join-Path $Target 'accounts'
+if (-not (Test-Path -LiteralPath $accDir)) {
+    New-Item -ItemType Directory -Path $accDir -Force | Out-Null
+    Say '   √ 已创建 accounts 目录（每个账号一个子目录）' 'Green'
+} else {
+    Say '   √ accounts 目录已存在，保留原有账号' 'Green'
+}
 
 # 3. 桌面快捷方式
 if ($NoShortcut) {
@@ -93,8 +102,9 @@ if ($NoShortcut) {
 Say ''
 Say '  下一步：' 'Cyan'
 Say '    1. 双击桌面「一键签到」→ 它会检查 Node / howtocode' 'Gray'
-Say '    2. 首次会提示连接账号：按 Y，浏览器授权后粘 /connect sk-xxx' 'Gray'
-Say '    3. 账号满 1 小时后，再双击就会自动 +$5' 'Gray'
+Say '    2. 还没有账号时会提示添加：用该账号登录 howtofix.id，在 /keys 建 token 粘贴进去' 'Gray'
+Say '    3. 有几个账号就加几次（也可双击 add-account.cmd），之后每天双击一次全部领完' 'Gray'
+Say '    4. 新账号需注册满 1 小时才能领第一次' 'Gray'
 Say ''
 if (-not $NoPause) { [void](Read-Host '  按回车键关闭窗口') }
 exit 0
